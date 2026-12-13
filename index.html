@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick project DCF</title>
+<style>
+:root{color-scheme:light;--ink:#1c2b24;--mute:#6a756f;--line:#e6eae7;--green:#17694a;--cell:#f1f6fd;--in:#0b46c4}
+body{margin:0;background:#fff;color:var(--ink);font:14px/1.4 Calibri,Carlito,"Segoe UI",sans-serif}
+main{padding:20px}
+select{font:inherit;color:var(--in);background:var(--cell);border:0;border-radius:4px;padding:4px}
+h1{font-size:24px;margin:0}p{color:var(--mute);margin:4px 0 18px}
+#top{display:flex;flex-wrap:wrap;gap:12px 22px}
+#top label{display:flex;flex-direction:column;color:var(--mute);gap:3px}
+#out{display:flex;flex-wrap:wrap;gap:12px 56px;margin:22px 0;padding:14px 0;border-block:2px solid var(--green)}
+#out span{display:block;color:var(--mute)}#out b{font-size:28px;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid var(--line);padding:3px 2px;text-align:right;white-space:nowrap;background:#fff}
+td:first-child,th:first-child{text-align:left;position:sticky;left:0}
+th{color:var(--mute);font-weight:400}
+tr.s td{padding-top:18px;font-weight:700;text-align:left}tr.s label{font-weight:400;color:var(--mute);margin-left:16px}
+tr.b td{font-weight:700}
+input{font:inherit;width:58px;text-align:right;color:var(--in);background:var(--cell);border:1px solid transparent;border-radius:4px;padding:4px 6px}
+input:focus{outline:2px solid var(--green)}
+input.name{width:130px;text-align:left;font-weight:700}
+button{font:inherit;margin-top:16px;border:0;background:none;color:var(--green);text-decoration:underline;cursor:pointer;padding:0}
+</style>
+</head>
+<body>
+<main>
+<h1>Quick project DCF</h1>
+<p>Fill in the blue boxes. Use today’s prices and costs; inflation is added for you.</p>
+<div id="top"></div>
+<div id="out"></div>
+<div class="scroll"><table><tbody id="inputs"></tbody><tbody id="cf"></tbody></table></div>
+<button id="reset">Clear all</button> &nbsp; <button id="example">Load example</button>
+<p>Money is in the units you pick; price is per single unit. Currency is a label only, with no exchange conversion. Year 1 changes copy to later years that held the same value. Investment is depreciated evenly to the final year. With no terminal value, working capital is recovered then. Perpetuity growth assumes upkeep investment equal to the average of Years 1 onwards. Wide models scroll sideways. Built by Neerav Verma. Educational, not investment advice.</p>
+</main>
+<script>
+const KEY='quick-dcf-v4',$=id=>document.getElementById(id),all=v=>Array(15).fill(v);
+const sku=i=>({n:'SKU '+(i+1),price:1000,real:92,vol:all(100000),gm:all(40)});
+const cost=i=>({n:['Salaries','Marketing','Logistics'][i]||'Cost '+(i+1),v:all([3,1.4,.9][i]??.5)});
+const example=()=>({g:{cur:'₹',unit:'Cr',years:5,nSku:2,nCost:2,wacc:12,inf:5,tax:25,wc:12,u:15,tv:'none',tg:4,mult:6},sku:[0,1,2].map(sku).slice(0,2),cost:[0,1].map(cost),capex:[12,...all(.5)]});
+const UNITS={K:1e3,Lakh:1e5,M:1e6,Cr:1e7,Bn:1e9},CURS=['₹','$','€','£','AED'];
+const blankSku=i=>({n:'SKU '+(i+1),price:null,real:100,vol:all(null),gm:all(null)});
+const blankCost=i=>({n:'Cost '+(i+1),v:all(null)});
+const fresh=()=>{const e=example();return{g:{...e.g},sku:[0,1].map(blankSku),cost:[0,1].map(blankCost),capex:Array(16).fill(null)}};
+const money=()=>S.g.cur+' '+S.g.unit;
+let S=fresh();
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.g&&s.sku&&s.cost&&s.capex){s.g={...S.g,...s.g};S=s}}catch(e){}
+const TOP={years:['Years',1,15],nSku:['SKUs',1,10],nCost:['Cost types',0,10],wacc:['Cost of capital %'],inf:['Inflation %'],tax:['Tax %'],wc:['Working capital % of sales'],u:['Uncertainty ± %']};
+const box=(p,v,l)=>`<input type="number" step="any" data-p="${p}" value="${v??''}" aria-label="${l}">`;
+const name=(o,p)=>`<input class="name" data-p="${p}.n" value="${o.n.replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" aria-label="Name">`;
+function render(){
+  const g=S.g,y=[...Array(g.years).keys()];
+  const pick=(k,l,list)=>`<label>${l}<select data-p="g.${k}">${list.map(x=>`<option${x===g[k]?' selected':''}>${x}</option>`).join('')}</select></label>`;
+  $('top').innerHTML=pick('cur','Currency',CURS)+pick('unit','Units',Object.keys(UNITS))+Object.entries(TOP).map(([k,a])=>`<label>${a[0]}${box('g.'+k,g[k],a[0])}</label>`).join('')+`<label>Terminal value<select data-p="g.tv"><option value="none">None</option><option value="growth">Perpetuity growth</option><option value="multiple">EBITDA multiple</option></select></label>`+
+    (g.tv==='growth'?`<label>Terminal growth %${box('g.tg',g.tg,'Terminal growth')}</label>`:g.tv==='multiple'?`<label>Exit multiple (x)${box('g.mult',g.mult,'Exit multiple')}</label>`:'');
+  $('top').querySelector('[data-p="g.tv"]').value=g.tv;
+  const row=(label,p,a)=>`<tr><td>${label}</td><td></td>${y.map(t=>`<td>${box(p+'.'+t,a[t],'Year '+(t+1))}</td>`).join('')}</tr>`;
+  let h=`<tr><th></th><th>Year 0</th>${y.map(t=>`<th>Year ${t+1}</th>`).join('')}</tr>`;
+  S.sku.slice(0,g.nSku).forEach((s,i)=>{const p='sku.'+i;
+    h+=`<tr class="s"><td colspan="${g.years+2}">${name(s,p)}<label>Price per unit (${g.cur}) ${box(p+'.price',s.price,'Price')}</label><label>Realisation % ${box(p+'.real',s.real,'Realisation')}</label></td></tr>`+
+      row('Volume (units)',p+'.vol',s.vol)+row('Gross margin %',p+'.gm',s.gm)});
+  h+=`<tr class="s"><td colspan="${g.years+2}">Costs and investment (${money()})</td></tr>`;
+  S.cost.slice(0,g.nCost).forEach((c,i)=>h+=row(name(c,'cost.'+i),'cost.'+i+'.v',c.v));
+  h+=`<tr><td>Investment</td>${[0,...y.map(t=>t+1)].map(t=>`<td>${box('capex.'+t,S.capex[t],'Investment year '+t)}</td>`).join('')}</tr>`;
+  $('inputs').innerHTML=h;calc();
+}
+function model(k){
+  const g=S.g,N=g.years,rows=[];let pool=0,prev=0;
+  const da=Array(N).fill(0);
+  for(let t=0;t<=N;t++){const start=Math.max(t,1),life=N-start+1;for(let y=start;y<=N;y++)da[y-1]+=S.capex[t]*k.i/life}
+  for(let i=0;i<N;i++){
+    const f=(1+g.inf/100)**i;let rev=0,gp=0;
+    S.sku.slice(0,g.nSku).forEach(s=>{const r=s.vol[i]*k.v*s.price*k.p*f*s.real/100/UNITS[g.unit];rev+=r;gp+=r*s.gm[i]*k.m/100});
+    const cost=S.cost.slice(0,g.nCost).reduce((a,c)=>a+c.v[i]*f*k.c,0);
+    let profit=gp-cost-da[i];
+    if(profit<0){pool-=profit;profit=0}else{const u=Math.min(pool,profit);pool-=u;profit-=u}
+    const tax=profit*g.tax/100,w=rev*g.wc/100,end=i===N-1&&g.tv==='none',dwc=w-prev-(end?w:0);prev=w;
+    const capex=S.capex[i+1]*k.i;
+    rows.push({rev,gp,cost,tax,dwc,capex,fcf:gp-cost-tax-dwc-capex});
+  }
+  let tv=0;
+  if(g.tv!=='none'){
+    const L=rows[N-1],q=g.tg/100,w=g.wacc/100;
+    if(g.tv==='multiple')tv=g.mult*(L.gp-L.cost);
+    else if(w>q){const e=(L.gp-L.cost)*(1+q),m=S.capex.slice(1,N+1).reduce((a,c)=>a+c,0)/N*k.i*(1+q);tv=(e-Math.max(0,e-m)*g.tax/100-m-prev*q)/(w-q)}
+    else tv=NaN;
+    L.fcf+=tv;
+  }
+  rows.forEach((x,i)=>x.tv=i===N-1?tv:0);
+  return{rows,flows:[-S.capex[0]*k.i,...rows.map(x=>x.fcf)],inv:[S.capex[0]*k.i,...rows.map(x=>x.capex)]};
+}
+const pv=(a,r)=>a.reduce((s,x,t)=>s+x/(1+r)**t,0);
+function irr(a){
+  let lo=-.9,hi=5;
+  if(!(pv(a,lo)*pv(a,hi)<=0))return null;
+  for(let i=0;i<100;i++){const m=(lo+hi)/2;pv(a,lo)*pv(a,m)<=0?hi=m:lo=m}
+  return lo;
+}
+function risk(){
+  let seed=42,bad=0;
+  const rnd=()=>(seed=(seed*48271)%2147483647)/2147483647;
+  const sw=()=>1+(rnd()-rnd())*S.g.u/100;
+  for(let n=0;n<2000;n++)if(pv(model({v:sw(),p:sw(),m:sw(),c:sw(),i:sw()}).flows,S.g.wacc/100)<0)bad++;
+  return bad/20;
+}
+const f=x=>Number.isFinite(x)?x.toLocaleString(S.g.cur==='₹'?'en-IN':'en-US',{minimumFractionDigits:1,maximumFractionDigits:1}):'n/a';
+function calc(){
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  const r=S.g.wacc/100,m=model({v:1,p:1,m:1,c:1,i:1}),npv=pv(m.flows,r),ip=pv(m.inv,r),x=irr(m.flows),ok=Number.isFinite(npv),has=m.rows.some(o=>o.rev);
+  $('out').innerHTML=(has?[['NPV',S.g.cur+' '+f(npv)+' '+S.g.unit],['VIR',ip>0?(npv/ip).toFixed(2):'n/a'],['IRR',x===null?'n/a':f(x*100)+'%'],['Risk of negative NPV',ok?f(risk())+'%':'n/a']]:['NPV','VIR','IRR','Risk of negative NPV'].map(l=>[l,'–'])).map(a=>`<div><span>${a[0]}</span><b>${a[1]}</b></div>`).join('');
+  const line=(label,k,y0='',cls='')=>`<tr class="${cls}"><td>${label}</td><td>${y0}</td>${m.rows.map(o=>`<td>${f(o[k])}</td>`).join('')}</tr>`;
+  $('cf').innerHTML=`<tr class="s"><td colspan="${S.g.years+2}">Cash flow (${money()})</td></tr>`+line('Sales','rev')+line('Gross margin','gp')+line('Costs','cost')+line('Tax','tax')+line('Working capital change','dwc')+line('Investment','capex',f(m.inv[0]))+(S.g.tv==='none'?'':line('Terminal value','tv'))+line('Free cash flow','fcf',f(m.flows[0]),'b');
+}
+document.addEventListener('change',e=>{
+  const p=e.target.dataset.p;if(!p)return;
+  const keys=p.split('.'),k=keys.pop(),o=keys.reduce((a,c)=>a[c],S);
+  if(k==='n'){o.n=e.target.value;calc();return}
+  if(k==='tv'||k==='cur'){o[k]=e.target.value;render();return}
+  if(k==='unit'){
+    const x=UNITS[o.unit]/UNITS[e.target.value],conv=a=>a.map(v=>v==null?v:+(v*x).toPrecision(12));
+    S.capex=conv(S.capex);S.cost.forEach(c=>c.v=conv(c.v));o.unit=e.target.value;render();return}
+  let v=e.target.value===''?null:+e.target.value;
+  const lim=keys[0]==='g'&&TOP[k];
+  if(lim&&lim.length>1){v=Math.round(Math.min(lim[2],Math.max(lim[1],v)));e.target.value=v}
+  const old=o[k];o[k]=v;
+  if(lim&&lim.length>1){
+    while(S.sku.length<S.g.nSku)S.sku.push(blankSku(S.sku.length));
+    while(S.cost.length<S.g.nCost)S.cost.push(blankCost(S.cost.length));
+    render();return;
+  }
+  if(k==='0'&&keys[0]!=='capex')for(let t=1;t<o.length;t++)if(o[t]===old){
+    o[t]=v;const c=document.querySelector(`[data-p="${keys.join('.')}.${t}"]`);if(c)c.value=v}
+  calc();
+});
+$('reset').onclick=()=>{S=fresh();render()};
+$('example').onclick=()=>{S=example();render()};
+render();
+</script>
+</body>
+</html>
